@@ -3,8 +3,8 @@
 ![Puck the Duck](images/banner.png)
 
 Welcome to the show! Roll the die to pick your lane, then drop Puck, a rubber duck, down a tall game-show board
-and watch him bounce for prizes: pop bumpers, triangles, paddle wheels, J ramps that launch him into the air,
-tunnels, point lanes, chutes, drop targets, candy and a sliding X2 ring, all the way down to the prize slots.
+and watch him bounce for prizes: pop bumpers, wall bumps, triangles, paddle wheels, sliding bars, spring pads that fire him
+back up the board, tunnels, point lanes, chutes, drop targets and candy, all the way down to the prize slots.
 Will he land on the 25K jackpot, or a 0? Good luck!
 
 By **jaychugstein** · MIT License · Made for the **Arduboy FX and FX-C** (it uses the FX flash chip).
@@ -20,14 +20,14 @@ I made it with hopes of one day seeing it enjoyed on the **POOM** too.
 
 ## Controls
 
-A and B do exactly the same thing everywhere, so it doesn't matter how your device maps them.
+B (the outer button) is the main button.
 
 | Button | What it does |
 |---|---|
-| A or B | Start · next screen · show the whole speech bubble / turn the page |
+| B | Start · next screen · show the whole speech bubble / turn the page |
 | Up / Down | Sound on or off (sound screen) |
-| A or B | Roll the die, then press again to stop it: that's your lane (1-6) |
-| Right (or A / B) | Play again (score screen) |
+| B | Roll the die, then press again to stop it: that's your lane (1-6) |
+| Right or B | Play again (score screen) |
 | Left | Back to the title (score screen) |
 
 Once Puck drops, it's all gravity and luck: sit back and watch him bounce.
@@ -36,11 +36,11 @@ Once Puck drops, it's all gravity and luck: sit back and watch him bounce.
 
 - **Prize slots:** 1K · 2K · 8K · 0 · **25K** · 0 · 8K · 2K · 1K
 - **Pop bumpers** +50 · **paddle wheels** +50 · **triangles** +15 · **slingshots** +75 · **pegs** +10
-- **J ramps** launch him for a **RAMP JUMP** +150 (once each per drop)
+- **Spring pads** fire him back up the board for **BOING!** +200 (twice each per drop)
+- **Sliding bars** +25: they knock him the way they're moving
 - **Point lanes and chutes:** 50 to 500 for falling through
-- **Candy** +100 each: a different scatter every drop
+- **Candy** +100 each: rows along the long ramps, and a different scatter every drop
 - **Drop targets:** knock down all three in a bank for +1000 and **X2**
-- **The X2 ring** slides back and forth: go through it to double the slot prize
 - **The golden peg** (a different one every drop): +1000
 - Land without touching the walls: +1000
 - Every drop is different. Your best score is saved.
@@ -68,7 +68,7 @@ Noto Sans CJK Black font):
 
 ```
 cd art
-python3 puck.py       # Puck himself, facing you, in 3 poses (waving, wing out, blinking)
+python3 puck.py       # Puck himself, facing you in his host suit: waving, blinking and talking
 python3 duck.py       # the little rubber duck that bounces down the board -> PuckTheDuck/duck.h
 python3 board.py      # lays out the board, keeping a puck-wide gap around every obstacle -> PuckTheDuck/board.h
 python3 duckart.py    # the title screen, the sound screen's words and the 3D die

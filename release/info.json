@@ -1,10 +1,10 @@
 {
   "schemaVersion": 3,
   "title": "Puck the Duck",
-  "description": "A game-show drop game starring Puck the Duck. Roll the die to pick your lane, then watch Puck, a rubber duck, tumble down a tall board of pop bumpers, triangles, paddle wheels, launching J ramps, tunnels, point lanes, drop targets and candy into a prize slot worth up to 25,000. A and B do the same thing. Made for Arduboy FX / FX-C, with hopes of seeing it enjoyed on POOM too.",
+  "description": "A game-show drop game starring Puck the Duck. Roll the die to pick your lane, then watch Puck, a rubber duck, tumble down a tall board of pop bumpers, triangles, paddle wheels, sliding bars, spring pads, tunnels, point lanes, drop targets and candy into a prize slot worth up to 25,000. B is the main button. Made for Arduboy FX / FX-C, with hopes of seeing it enjoyed on POOM too.",
   "author": "jaychugstein",
-  "version": "1.0.0",
-  "date": "2026-11-01",
+  "version": "1.1.0",
+  "date": "2026-12-04",
   "genre": "Arcade",
   "license": "MIT",
   "sourceUrl": "https://github.com/jaychugstein/Puck-The-Duck",

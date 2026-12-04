@@ -70,14 +70,14 @@ enum { S_TITLE, S_AIM, S_FALL, S_RESULT, S_FINAL, S_SOUND, S_TALK };
 uint8_t st = S_TITLE; uint16_t tick, stT;
 float px, py, vx, vy, maxY;
 int16_t camI, camXI;                                          // the camera, in screen pixels
-uint8_t lane, face = 1, dieMode, dieT, talkPage, talkN;
+uint8_t lane, face = 1, dieMode, dieT, talkPage, talkN; float talkF;
 uint32_t score, best, hitPts, slotPts;
 uint8_t mult, slot, wallHits, inSlot, gold;
 uint16_t progT;
-uint32_t gateUsed; uint16_t tgtDown; uint8_t ringUsed, dotGot[(N_DOTS + 7) / 8], dotN;                          // bit masks
+uint32_t gateUsed; uint16_t tgtDown; uint8_t dotGot[(N_DOTS + 7) / 8], dotN;                          // bit masks
 bool newBest;
 float spinA[N_SPINS], spinV[N_SPINS]; uint8_t spinHit[N_SPINS];
-uint8_t spent[(N_SEGS + 7) / 8], triFlash[N_TRIS], segFlash[N_SEGS], bumpFlash[N_BUMPS];
+uint8_t padUsed[N_SEGS], triFlash[N_TRIS], segFlash[N_SEGS], bumpFlash[N_BUMPS];
 struct Pop { int16_t x, y; uint16_t v; uint8_t t; };
 Pop pops[4]; uint8_t popI;
 uint8_t shake; int8_t shOff;
@@ -90,16 +90,19 @@ void pop(int16_t x, int16_t y, uint16_t v) { pops[popI] = { x, y, v, 45 }; popI 
 void say(PGM_P s, uint16_t v) { banner = s; bannerV = v; bannerT = 75; }
 void addPts(uint16_t v, int16_t x, int16_t y) { hitPts += v; pop(x, y, v); }
 
-int16_t ringX(uint8_t i) { return 64 + (int16_t)(42 * sinf(tick * 0.021f + i * 2.1f)); }
+// sliders: bars gliding left and right on invisible rails (board.h: their row, centre, reach and speed)
+uint8_t slideHit[N_SLIDES];
+float slideA(uint8_t i) { return tick * (int16_t)pgm_read_word(&SLIDES[i].w) * 0.001f + i * 1.7f; }
+float slideX(uint8_t i) { return (int16_t)pgm_read_word(&SLIDES[i].x) + (int16_t)pgm_read_word(&SLIDES[i].a) * sinf(slideA(i)); }
 
 
 void newDrop() {
   dieMode = dieT = 0; px = 64; py = 10; vx = vy = 0; camI = 0; camXI = 64; maxY = 0; progT = 0;
-  hitPts = 0; mult = 1; wallHits = 0; inSlot = 0; ringUsed = tgtDown = gateUsed = 0; bannerT = 0;
+  hitPts = 0; mult = 1; wallHits = 0; inSlot = 0; tgtDown = gateUsed = 0; bannerT = 0;
   for (uint8_t i = 0; i < 4; i++) pops[i].t = 0;
-  memset(sparks, 0, sizeof(sparks)); memset(spent, 0, sizeof(spent)); shake = 0; shOff = 0; for (uint8_t k = 0; k < sizeof(dotGot); k++) dotGot[k] = rnd() & rnd();   // a different scatter of candy every drop (about 3 in 4 are out)
+  memset(sparks, 0, sizeof(sparks)); memset(padUsed, 0, sizeof(padUsed)); shake = 0; shOff = 0; for (uint8_t k = 0; k < sizeof(dotGot); k++) dotGot[k] = k < (N_RAMPDOTS + 7) / 8 ? 0 : rnd() & rnd();   // a different scatter of candy every drop (about 3 in 4 are out; the rows on the ramps are all out)
   dotN = 0;
-  gold = rnd() % N_PEGS;
+  gold = rnd() % N_FIELD;
   st = S_AIM; stT = 0;
 }
 
@@ -125,20 +128,21 @@ bool bounceOff(float cx, float cy, float rr, float e, float kick) {
 void segments() {
   int16_t ipx = (int16_t)px, ipy = (int16_t)py;
   for (uint8_t i = 0; i < N_SEGS; i++) {
-    Seg s = SEGS[i]; bool used = spent[i >> 3] >> (i & 7) & 1;   // a used J ramp is still solid, it just doesn't launch again
+    Seg s = SEGS[i];
     int16_t ylo = min(s.y1, s.y2) - 5, yhi = max(s.y1, s.y2) + 5, xlo = min(s.x1, s.x2) - 5, xhi = max(s.x1, s.x2) + 5;
     if (ipy < ylo || ipy > yhi || ipx < xlo || ipx > xhi) continue;
     float ex = s.x2 - s.x1, ey = s.y2 - s.y1, l2 = ex * ex + ey * ey;
     float t = ((px - s.x1) * ex + (py - s.y1) * ey) / l2; t = constrain(t, 0, 1);
     float nx, ny; if (!contact(s.x1 + ex * t, s.y1 + ey * t, R + 1, nx, ny)) continue;
     switch (s.t) {
-      case 1: respond(nx, ny, 0.6f, segFlash[i] ? 0 : 1.3f); if (!segFlash[i]) { segFlash[i] = 12; shake = 5; addPts(75, px, py - 10); snd.tone(523, 20, 1047, 30); } break;   // slingshot
+      case 1: respond(nx, ny, 0.6f, segFlash[i] ? 0 : 1.3f); if (!segFlash[i]) { segFlash[i] = 12; shake = 5; addPts(75, px, py - 10); snd.tone(659, 15, 1319, 30); } break;   // slingshot
       case 4: respond(nx, ny, 0.4f, 0); break;
-      default:                                                                                                                 // ramp: roll along it
-        if (!s.t || used) { respond(nx, ny, 0.1f, 0); vx *= 0.998f; break; }
-        { float ex = s.x2 - s.x1, ey = s.y2 - s.y1, l = sqrtf(ex * ex + ey * ey); if ((s.t == 8 || s.t == 3) != (ex > 0)) l = -l;
-          vx = ex / l * 3.4f; vy = ey / l * 3.4f; }                                                           // J ramp: blasted along the track
-        if (s.t == 3 || s.t == 10) { for (int8_t k = i; k >= 0 && (k == i || SEGS[k].t >= 8); k--) spent[k >> 3] |= 1 << (k & 7); boom(px, py); segFlash[i] = 60; addPts(150, px, py - 12); static const char T[] PROGMEM = "RAMP JUMP +"; say(T, 150); snd.tone(659, 40, 988, 80); }
+      case 2:                                                  // spring pad: land on it and it fires him back up the board (twice a drop)
+        if (ny < -0.5f && padUsed[i] < 2) { padUsed[i]++; vy = -3.3f; vx = -vx; segFlash[i] = 14; boom(px, py); addPts(200, px, py - 10);
+          static const char T[] PROGMEM = "BOING! +"; say(T, 200); snd.tone(262, 25, 523, 25, 1047, 80); }
+        else respond(nx, ny, 0.5f, 0);
+        break;
+      default: respond(nx, ny, 0.1f, 0); vx *= 0.998f;                                                                         // ramp: roll along it
     }
   }
 }
@@ -151,7 +155,7 @@ void triangles() {                                            // solid triangles
     if (d >= R + 1) continue;
     px += nx * (R + 1 - d); py += ny * (R + 1 - d);                                     // push it out (even from inside)
     respond(nx, ny, 0.45f, 0); if (ny < 0 && dy < 2 && fabsf(vx) < 0.8f) vx += nx < 0 || (nx == 0 && px < t.x) ? -0.9f : 0.9f;   // always slide off, never sit on it
-    if (!triFlash[i]) { triFlash[i] = 6; hitPts += 15; snd.tone(880, 10); } }
+    if (!triFlash[i]) { triFlash[i] = 6; hitPts += 15; snd.tone(1568, 7); } }
 }
 void step() {
   float oy = py;
@@ -166,27 +170,30 @@ void step() {
   for (uint8_t i = 0; i < N_PEGS; i++) {
     P2 p = rd(&PEGS[i]); if (abs(ipy - p.y) > 7 || abs(ipx - p.x) > 7) continue;
     bool g = i == gold;
-    if (bounceOff(p.x, p.y, g ? 3 : 2, 0.62f, 0)) {
-      if (g) { boom(p.x, p.y); gold = 255; addPts(1000, p.x, p.y - 8); static const char T[] PROGMEM = "GOLDEN PEG +"; say(T, 1000); snd.tone(1568, 60, 2093, 120); }
-      else { hitPts += 10; snd.tone(1200 + (rnd() & 511), 8); }
+    if (bounceOff(p.x, p.y, g ? 3 : i >= N_FIELD ? 4 : 2, 0.62f, 0)) {   // (the pegs from N_FIELD on are the rounded nubs on the walls)
+      if (g) { boom(p.x, p.y); gold = 255; addPts(1000, p.x, p.y - 8); static const char T[] PROGMEM = "GOLDEN PEG +"; say(T, 1000); snd.tone(1568, 50, 2093, 50, 2637, 140); }
+      else { hitPts += 10; snd.tone(1319 + (rnd() & 255), 6); }
     }
   }
   for (uint8_t i = 0; i < N_DOTS; i++) { if (dotGot[i >> 3] >> (i & 7) & 1) continue; P2 d = DOTS[i]; if (abs(ipy - d.y) > 5) continue;
     float dx = px - d.x, dy = py - d.y; if (dx * dx + dy * dy < 20) { dotGot[i >> 3] |= 1 << (i & 7); dotN++; addPts(100, d.x, d.y - 8); snd.tone(1568, 20, 2093, 30); } }
-  for (uint8_t i = 0; i < N_BUMPS; i++) { P2 b = rd(&BUMPS[i]); if (abs(ipy - b.y) > 10 || abs(ipx - b.x) > 10) continue; if (bounceOff(b.x, b.y, 6, 0.8f, 0.9f)) { bumpFlash[i] = 8; shake = 4; vx += px >= b.x ? 0.7f : -0.7f; burst(px, py); addPts(50, b.x, b.y - 14); snd.tone(330, 30, 660, 30); } }
+  for (uint8_t i = 0; i < N_BUMPS; i++) { P2 b = BUMPS[i]; if (abs(ipy - b.y) > 10 || abs(ipx - b.x) > 10) continue; if (bounceOff(b.x, b.y, 6, 0.8f, 0.9f)) { bumpFlash[i] = 8; shake = 4; vx += px >= b.x ? 0.7f : -0.7f; burst(px, py); addPts(50, b.x, b.y - 14); snd.tone(523, 15, 262, 35); } }
   for (uint8_t i = 0; i < N_SPINS; i++) { P2 s = rd(&SPINS[i]); if (abs(ipy - s.y) > 11 || abs(ipx - s.x) > 11) continue;
     float nx, ny; if (contact(s.x, s.y, R + 7, nx, ny)) { respond(nx, ny, 0.4f, 0);
       float d = (vx * -ny + vy * nx) >= 0 ? 1 : -1;               // the way the puck pushes it round
       spinV[i] += d * 0.12f; float w = spinV[i] * 4; vx += -ny * w; vy += nx * w;   // paddles carry it along
-      if (!spinHit[i]) { spinHit[i] = 20; addPts(50, s.x, s.y - 16); snd.tone(700, 15, 1050, 25); } } }
-  for (uint8_t i = 0; i < N_RINGS; i++) if (!(ringUsed >> i & 1) && abs(ipy - (int16_t)pgm_read_word(RINGS + i)) < 8) {
-    float dx = px - ringX(i), dy = py - (int16_t)pgm_read_word(RINGS + i);
-    if (dx * dx + dy * dy < 30) { ringUsed |= 1 << i; mult *= 2; burst(px, py); static const char T[] PROGMEM = "DOUBLE IT! X"; say(T, mult); snd.tone(880, 50, 1320, 90); } }
+      if (!spinHit[i]) { spinHit[i] = 20; addPts(50, s.x, s.y - 16); snd.tone(587, 15, 880, 25); } } }
+  for (uint8_t i = 0; i < N_SLIDES; i++) { int16_t y = pgm_read_word(&SLIDES[i].y); if (abs(ipy - y) > 8) continue;   // a slider: bounces it, and flings it the way it's going
+    float x = slideX(i), nx, ny;
+    if (contact(constrain(px, x - 7, x + 7), y, R + 2.5f, nx, ny)) {
+      float v = (int16_t)pgm_read_word(&SLIDES[i].a) * (int16_t)pgm_read_word(&SLIDES[i].w) * 0.001f * cosf(slideA(i));   // (how fast the bar is moving)
+      respond(nx, ny, 0.75f, 0.5f); vx += v * 0.9f;
+      if (!slideHit[i]) { slideHit[i] = 12; addPts(25, px, py - 10); snd.tone(392, 25); } } }
   for (uint8_t i = 0; i < N_BOXES; i++) { P2 b = rd(&BOXES[i]); if (abs(ipy - b.y) > 8 || abs(ipx - b.x) > 14) continue;   // drop-target banks: 3 targets each
     for (uint8_t k = 0; k < 3; k++) { uint8_t bit = i * 3 + k; if (tgtDown >> bit & 1) continue; int16_t tx = b.x - 7 + k * 7;
       float cx = constrain(px, tx - 2, tx + 2), cy = constrain(py, b.y - 2, b.y + 2), nx, ny;
-      if (contact(cx, cy, R, nx, ny)) { respond(nx, ny, 0.6f, 0.3f); tgtDown |= 1 << bit; addPts(100, tx, b.y - 12); snd.tone(1175, 20);
-        if ((tgtDown >> (i * 3) & 7) == 7) { boom(b.x, b.y); mult *= 2; hitPts += 1000; static const char T[] PROGMEM = "TARGETS! X"; say(T, mult); snd.tone(523, 50, 784, 50, 1047, 120); } } } }
+      if (contact(cx, cy, R, nx, ny)) { respond(nx, ny, 0.6f, 0.3f); tgtDown |= 1 << bit; addPts(100, tx, b.y - 12); snd.tone(988, 25);
+        if ((tgtDown >> (i * 3) & 7) == 7) { boom(b.x, b.y); mult *= 2; hitPts += 1000; static const char T[] PROGMEM = "TARGETS! X"; say(T, mult); snd.tone(659, 50, 784, 50, 1047, 140); } } } }
   for (uint8_t i = 0; i < N_GATES; i++) if (!(gateUsed >> i & 1)) { Gate g = rd(&GATES[i]);
     if (oy < g.y && py >= g.y && px > g.x1 && px < g.x2) { gateUsed |= 1UL << i; addPts(g.pts, (g.x1 + g.x2) / 2, g.y - 14); snd.tone(1047, 30, 1319, 50); } }
   if (py > SLOT_Y - 6) for (uint8_t i = 1; i < 9; i++) { int16_t x = 1 + i * 14;
@@ -227,20 +234,21 @@ void drawSeg(uint8_t i) {
   Seg s = SEGS[i];
   if (!onScreen(min(s.y1, s.y2), 10) && !onScreen(max(s.y1, s.y2), 10) && !(sy(min(s.y1, s.y2)) < 0 && sy(max(s.y1, s.y2)) > 64)) return;
   int16_t x1 = sx(s.x1), y1 = sy(s.y1), x2 = sx(s.x2), y2 = sy(s.y2);
-  if (spent[i >> 3] >> (i & 7) & 1) { thick(x1, y1, x2, y2, 2); return; }   // a used J ramp
   switch (s.t) {
     case 1: {                                                  // slingshot: a fat rubber band with a glint
       thick(x1, y1, x2, y2, segFlash[i] ? 6 : 4);
       if (!segFlash[i]) { int16_t k = (tick / 2) % 16; ab.drawPixel(x1 + (x2 - x1) * k / 16, y1 + (y2 - y1) * k / 16, BLACK); }
       ab.fillCircle(x1, y1, 2, WHITE); ab.fillCircle(x2, y2, 2, WHITE); break; }
     case 4: ab.fillRect(x1 - 1, y1, 3, y2 - y1, WHITE); ab.fillCircle(x1, y1, 2, WHITE); break;   // post
+    case 2: {                                                  // spring pad: a plate on a coiled spring (squashed when it fires; just the plate once used up)
+      int16_t h = segFlash[i] > 7 ? 2 : 6;
+      ab.fillRoundRect(x1 - 1, y1 - 1, x2 - x1 + 3, 3, 1, WHITE);
+      if (padUsed[i] < 2) { ab.drawLine(x1 + 3, y1 + 2, x2 - 3, y1 + 2 + h / 2, WHITE); ab.drawLine(x2 - 3, y1 + 2 + h / 2, x1 + 3, y1 + 2 + h, WHITE);
+        ab.fillRect(x1 + 1, y1 + 3 + h, x2 - x1 - 1, 2, WHITE); } break; }
     default: {                                                 // ramp track: thick rail with ties underneath
       thick(x1, y1, x2, y2, 4);
       int16_t dx = x2 - x1, dy = y2 - y1, n = max(abs(dx), abs(dy)) / 6;
       for (int16_t k = 1; k < n; k++) { int16_t x = x1 + dx * k / n, y = y1 + dy * k / n; if (x >= 0 && x < 128 && y > -6 && y < 64) ab.drawFastVLine(x, y + 2, 3, WHITE); }
-      if ((s.t == 8 || s.t == 9) && abs(dy) > abs(dx) / 3) { int16_t k = (tick / 3) % 4, mx = x1 + dx * (1 + k) / 5, my = y1 + dy * (1 + k) / 5 - 6, d = dx > 0 ? 3 : -3;   // booster arrows racing down the slope
-        ab.drawLine(mx - d, my - 3, mx, my, WHITE); ab.drawLine(mx - d, my + 3, mx, my, WHITE); }
-      if ((s.t == 3 || s.t == 10) && segFlash[i] > 40) { ab.drawLine(x2 - 2, y2 - 4, x2 - 6, y2 - 9, WHITE); ab.drawLine(x2 + 2, y2 - 4, x2 + 6, y2 - 9, WHITE); }
     }
   }
 }
@@ -282,14 +290,16 @@ void drawBoard() {
   for (uint8_t i = 0; i < N_PEGS; i++) { P2 p = rd(&PEGS[i]); if (!onScreen(p.y, 8)) continue; int16_t x = sx(p.x), y = sy(p.y); if (x < -8 || x > 136) continue;
     if (i == gold) { ab.fillCircle(x, y, 6, WHITE); ab.drawCircle(x, y, 3, BLACK);
       uint8_t k = (tick >> 2) & 3; int8_t d = 7 + k; if (k < 3) { ab.drawFastHLine(x - d, y, 2, WHITE); ab.drawFastHLine(x + d - 1, y, 2, WHITE); ab.drawFastVLine(x, y - d, 2, WHITE); ab.drawFastVLine(x, y + d - 1, 2, WHITE); } }
+    else if (i >= N_FIELD) ab.fillCircle(x, y, 8, WHITE);   // a nub on the wall
     else peg(x, y); }
-  for (uint8_t i = 0; i < N_BUMPS; i++) { P2 b = rd(&BUMPS[i]); if (!onScreen(b.y, 16)) continue; int16_t x = sx(b.x), y = sy(b.y);
+  for (uint8_t i = 0; i < N_BUMPS; i++) { P2 b = BUMPS[i]; if (!onScreen(b.y, 16)) continue; int16_t x = sx(b.x), y = sy(b.y);
     if (bumpFlash[i]) { ab.fillCircle(x, y, 14, WHITE); ab.fillCircle(x, y, 5, BLACK); }
     else { ab.drawCircle(x, y, 12, WHITE); ab.drawCircle(x, y, 11, WHITE); ab.drawCircle(x, y, 8, WHITE);
       if (tick & 16) { ab.drawFastHLine(x - 5, y, 11, WHITE); ab.drawFastVLine(x, y - 5, 11, WHITE); } else { ab.drawLine(x - 4, y - 4, x + 4, y + 4, WHITE); ab.drawLine(x - 4, y + 4, x + 4, y - 4, WHITE); } } }
-  for (uint8_t i = 0; i < N_RINGS; i++) { int16_t ry = pgm_read_word(RINGS + i); if (!onScreen(ry, 20)) continue; int16_t x = sx(ringX(i)), y = sy(ry);
-    if (!(ringUsed >> i & 1)) { ab.drawCircle(x, y, 16, WHITE); ab.drawCircle(x, y, 15, WHITE); if (tick & 8) ab.drawCircle(x, y, 18, WHITE); at(x - 6, y - 3); pc('X'); pc('2'); }
-    else ab.drawCircle(x, y, 3, WHITE); }
+  for (uint8_t i = 0; i < N_SLIDES; i++) { int16_t ry = pgm_read_word(&SLIDES[i].y); if (!onScreen(ry, 8)) continue;   // sliders: a fat striped bar
+    int16_t x = sx(slideX(i)), y = sy(ry);
+    if (slideHit[i]) ab.fillRoundRect(x - 17, y - 4, 34, 9, 4, WHITE);
+    else { ab.fillRoundRect(x - 16, y - 3, 32, 7, 3, WHITE); for (int8_t k = -10; k <= 10; k += 5) ab.drawLine(x + k - 1, y + 2, x + k + 1, y - 2, BLACK); } }
   for (uint8_t i = 0; i < N_SPINS; i++) { P2 s = rd(&SPINS[i]); if (!onScreen(s.y, 18)) continue; int16_t x = sx(s.x), y = sy(s.y);
     ab.drawCircle(x, y, 6, WHITE); ab.drawCircle(x, y, 5, WHITE); ab.fillCircle(x, y, spinHit[i] ? 4 : 1, WHITE);          // a paddle wheel: hub and six paddles
     for (uint8_t k = 0; k < 6; k++) { float a = spinA[i] + k * 1.0472f, c = cosf(a), s2 = sinf(a);
@@ -320,8 +330,8 @@ void drawPuck(int16_t x, int16_t y) {
 }
 void drawHud() {
   if (camI < 24) return;                                       // (not over the lane lamps at the top)
-  uint32_t v = score + hitPts; ab.fillRect(0, 0, nlen(v) * 6 + 2, 9, BLACK); at(1, 1); pn(v);
-  if (mult > 1) { ab.fillRect(108, 0, 20, 9, BLACK); at(110, 1); pc('X'); pn(mult); }
+  uint32_t v = score + hitPts; ab.fillRect(0, 0, nlen(v) * 6 + 3, 10, BLACK); at(2, 2); pn(v);
+  if (mult > 1) { ab.fillRect(106, 0, 22, 10, BLACK); at(108, 2); pc('X'); pn(mult); }
 }
 void drawPops() {
   for (uint8_t i = 0; i < 4; i++) if (pops[i].t) { Pop& p = pops[i]; p.t--; if (p.t & 1) p.y--;
@@ -330,12 +340,12 @@ void drawPops() {
     ab.fillRoundRect(x, 11, w, 11, 3, WHITE); tc_ = BLACK; at(x + 3, 13); pp(banner); if (bannerV) pn(bannerV); tc_ = WHITE; }
 }
 void title() {
-  FX::drawBitmap(0, 0, FX_TITLE, (tick & 127) < 6 ? 2 : (tick >> 4) & 1, dbmMasked);   // he waves, and blinks now and then
-  { char b[8]; uint8_t k = 7; uint32_t v = best; b[7] = 0; do { b[--k] = '0' + v % 10; v /= 10; } while (v); tinyStr(85, 50, b + k, WHITE); }   // the high score, small (BEST is in the picture)
-  if (tick & 32) { at(67, 56); static const char T[] PROGMEM = "PRESS {"; pp(T); }   // lined up with BEST above it
-  if (tick > 20 && (ab.justPressed(A_BUTTON) || ab.justPressed(B_BUTTON))) { st = S_SOUND; stT = 0; snd.tone(523, 60, 784, 120); }
+  FX::drawBitmap(0, 0, FX_TITLE, (tick & 127) < 6 ? 3 : (tick & 128) ? 1 + ((tick >> 3) & 1) : 0, dbmMasked);   // he waves now and then (wings down between), and blinks
+  { char b[8]; uint8_t k = 7; uint32_t v = best; b[7] = 0; do { b[--k] = '0' + v % 10; v /= 10; } while (v); tinyStr(85, 48, b + k, WHITE); }   // the high score, small (BEST is in the picture)
+  if (tick & 32) { at(67, 55); static const char T[] PROGMEM = "PRESS }"; pp(T); }   // lined up with BEST above it
+  if (tick > 20 && ab.justPressed(B_BUTTON)) { st = S_SOUND; stT = 0; snd.tone(523, 60, 784, 120); }
 }
-void soundScreen() {                                          // sound on or off (up / down), then either button
+void soundScreen() {                                          // sound on or off (up / down), then B
   FX::drawBitmap(2, 2, FX_DUCK, 0, dbmMasked);
   FX::drawBitmap(52, 0, FX_SOUND, 0, dbmMasked);              // SOUND / ON / OFF in the logo's font
   bool on = ab.audio.enabled();
@@ -343,47 +353,49 @@ void soundScreen() {                                          // sound on or off
     ab.drawRoundRect(x, y, w, SND_H + 6, 3, WHITE); if (tick & 16) ab.drawRoundRect(x - 2, y - 2, w + 4, SND_H + 10, 4, WHITE); }   // the choice, in a pulsing frame
   if (ab.justPressed(UP_BUTTON) && !on) { ab.audio.on(); snd.tone(880, 60); }
   if (ab.justPressed(DOWN_BUTTON) && on) { snd.noTone(); ab.audio.off(); }   // stop any note first, so switching off can't click
-  if (stT > 10 && (ab.justPressed(A_BUTTON) || ab.justPressed(B_BUTTON))) { ab.audio.saveOnOff(); st = S_TALK; stT = 0; talkPage = talkN = 0; }
+  if (stT > 10 && ab.justPressed(B_BUTTON)) { ab.audio.saveOnOff(); st = S_TALK; stT = 0; talkPage = talkN = 0; }
 }
-// Puck explains the game in a speech bubble, typed out a letter at a time ('*' = bold, '{' = the A button)
-const char TALK1[] PROGMEM = "WELCOME TO\nTHE SHOW!\n\nI'M *PUCK*\n*THE DUCK!*";
-const char TALK2[] PROGMEM = "DROP ME IN\nAND I'LL\nBOUNCE TO\n*PRIZES!*\nGOOD *LUCK!*";
+// Puck explains the game in a speech bubble, typed out a letter at a time
+const char TALK1[] PROGMEM = "WELCOME TO\nTHE SHOW!\n\nI'M PUCK\nTHE DUCK!";
+const char TALK2[] PROGMEM = "DROP ME IN\nAND I'LL\nBOUNCE TO\nPRIZES!\nGOOD LUCK!";
 void talkScreen() {
-  FX::drawBitmap(2, 2, FX_DUCK, 0, dbmMasked);
-  ab.fillRoundRect(50, 1, 77, 62, 6, WHITE); ab.fillRoundRect(52, 3, 73, 58, 5, BLACK);
-  ab.drawLine(50, 26, 44, 30, WHITE); ab.drawLine(44, 30, 50, 34, WHITE);              // the tail, pointing at his beak
   PGM_P t = talkPage ? TALK2 : TALK1; uint8_t len = strlen_P(t);
-  if (talkN < len && (stT & 1)) { talkN++; if ((talkN & 1) && pgm_read_byte(t + talkN - 1) != ' ') snd.tone(700 + (talkN & 6) * 50, 8); }   // quack-quack typing
-  int16_t x = 56, y = 6; bool bold = false;
+  bool open = talkN >= len;                                // his bill opens on each vowel as it's typed (and the letter after), shut between: it moves with the words
+  for (uint8_t k = talkN > 1 ? talkN - 2 : 0; k < talkN; k++) { char c = pgm_read_byte(t + k); if (c == 'A' || c == 'E' || c == 'I' || c == 'O' || c == 'U') open = true; }
+  FX::drawBitmap(2, 2, FX_DUCK, !open + (stT & 16 ? 2 : 0), dbmMasked);   // (and his wing wiggles)
+  ab.fillRoundRect(50, 2, 76, 60, 6, WHITE); ab.fillRoundRect(52, 4, 72, 56, 5, BLACK);
+  ab.drawLine(50, 26, 44, 30, WHITE); ab.drawLine(44, 30, 50, 34, WHITE);              // the tail, pointing at his beak
+  if (talkN < len) { talkF += 0.65f; if (talkF >= 1) { talkF -= 1; talkN++; if ((talkN & 1) && pgm_read_byte(t + talkN - 1) != ' ') snd.tone(440 + (talkN & 6) * 40, 12); } }   // quack-quack typing
+  int16_t x = 56, y = 6;
   for (uint8_t i = 0; i < talkN; i++) { char c = pgm_read_byte(t + i);
-    if (c == '*') bold = !bold; else if (c == '\n') { x = 56; y += 9; } else { if (bold) { at(x + 1, y); pc(c); } at(x, y); pc(c); x = tx_; } }
-  if (talkN >= len && (stT & 16)) { at(85, 53); pc('{'); }      // the A button blinks at the bottom centre of the bubble
-  if (stT > 6 && (ab.justPressed(A_BUTTON) || ab.justPressed(B_BUTTON))) {
+    if (c == '\n') { x = 56; y += 9; } else { at(x, y); pc(c); x = tx_; } }
+  if (talkN >= len && (stT & 16)) { at(85, 52); pc('}'); }      // the B button blinks at the bottom centre of the bubble
+  if (stT > 6 && ab.justPressed(B_BUTTON)) {
     if (talkN < len) talkN = len;
     else if (!talkPage) { talkPage = 1; talkN = 0; stT = 0; }
     else { score = 0; newDrop(); }
   }
 }
 void aim() {
-  bool btn = ab.justPressed(A_BUTTON) || ab.justPressed(B_BUTTON);
+  bool btn = ab.justPressed(B_BUTTON);
   if (dieMode < 4) {                                            // the dice screen: press to roll, press again to stop
     if (btn && stT > 10 && dieMode < 2) { dieMode++; dieT = 0; rs ^= micros() | 1; }   // (the exact moment you press stirs the luck)
     dieT++;
     bool flip = (dieMode == 1 && (dieT % 3) == 0) || (dieMode == 2 && dieT % (2 + dieT / 5) == 0);
-    if (flip) { uint8_t g; do g = 1 + rnd() % 6; while (g == face); face = g; snd.tone(250 + face * 50, 10); }
+    if (flip) { uint8_t g; do g = 1 + rnd() % 6; while (g == face); face = g; snd.tone(600 + face * 40, 6); }
     if (dieMode == 2 && dieT > 32) { dieMode = 3; dieT = 0; lane = face - 1; snd.tone(784, 60, 1047, 140); }
     if (dieMode == 3 && dieT > 70) { dieMode = 4; stT = 0; }
     int16_t b = 0; if (dieMode == 1 || dieMode == 2) { uint8_t t = (dieT * 3) % 24; b = (t < 12 ? t : 24 - t) / (dieMode == 1 ? 2 : 3); }
     FX::drawBitmap(44, 12 - b, FX_DIE, (dieMode == 1 || (dieMode == 2 && dieT < 26)) && (dieT & 2) ? 6 + (dieT >> 2) % 3 : face - 1, dbmMasked);   // tumbling, or showing a face
     if (dieMode == 3) { static const char T[] PROGMEM = "LANE"; at(4, 22); pp(T); bigNum(16, 32, lane + 1, 2); }
-    else { static const char T[] PROGMEM = "ROLL FOR"; static const char U[] PROGMEM = "YOUR LANE"; at(10, 1); pp(T); at(64, 1); pp(U);
-      at(48, 56); static const char P[] PROGMEM = "{ ROLL"; static const char Q[] PROGMEM = "{ STOP"; if (dieMode < 2) pp(dieMode ? Q : P); }
+    else { static const char T[] PROGMEM = "ROLL FOR"; static const char U[] PROGMEM = "YOUR LANE"; at(10, 2); pp(T); at(64, 2); pp(U);
+      at(48, 55); static const char P[] PROGMEM = "} ROLL"; static const char Q[] PROGMEM = "} STOP"; if (dieMode < 2) pp(dieMode ? Q : P); }
     return;
   }
   px += ((14 + lane * 20) - px) * 0.15f; follow(3);          // then the puck slides to its lane and drops
   drawBoard(); drawPuck(sx(px), sy(py));
   if (stT > 45) { px = 14 + lane * 20 + (int8_t)(rnd() % 9) - 4; vx = (frnd() - 0.5f) * 0.9f;   // a little different every drop
-    st = S_FALL; stT = 0; snd.tone(440, 40); }
+    st = S_FALL; stT = 0; snd.tone(880, 30, 660, 30, 440, 50); }
 }
 void fall() {
   bool slow = py > SLOT_Y - 34;                                 // the last moments: slow motion and a drum roll
@@ -392,6 +404,7 @@ void fall() {
   shOff = shake ? ((tick & 2) ? 2 : -2) : 0; if (shake) shake--;
   for (uint8_t i = 0; i < N_SPINS; i++) { if (spinHit[i]) spinHit[i]--; spinA[i] += spinV[i]; spinV[i] *= 0.985f; if (spinV[i] > 0.3f) spinV[i] = 0.3f; if (spinV[i] < -0.3f) spinV[i] = -0.3f; }
   for (uint8_t i = 0; i < N_BUMPS; i++) if (bumpFlash[i]) bumpFlash[i]--;
+  for (uint8_t i = 0; i < N_SLIDES; i++) if (slideHit[i]) slideHit[i]--;
   for (uint8_t i = 0; i < N_SEGS; i++) if (segFlash[i]) segFlash[i]--;
   for (uint8_t i = 0; i < N_TRIS; i++) if (triFlash[i]) triFlash[i]--;
   follow(5);
@@ -405,49 +418,43 @@ void fall() {
     slotPts = (uint32_t)pgm_read_word(SLOTV + slot) * mult;
     score += hitPts + slotPts + (wallHits == 0 ? 1000 : 0);
     st = S_RESULT; stT = 0;
-    if (slot == 4) snd.tone(784, 100, 1047, 100, 1568, 300); else if (slotPts) snd.tone(659, 80, 880, 160); else snd.tone(220, 200, 165, 300);
+    if (slot == 4) snd.tone(784, 100, 1047, 100, 1568, 300); else if (slotPts) snd.tone(659, 80, 880, 160); else snd.tone(233, 220, 175, 380);
   }
 }
 void result() {
 #ifdef SCORETEST
   slotPts = 400000;
-#endif
-#ifdef SCORETEST
-  slotPts = 400000;
 #endif                                               // the landing: the slot's prize, big
-  ab.invert(slot == 4 && stT < 90 && (stT & 8));               // the jackpot: the whole screen flashes
   drawBoard(); drawPuck(sx(px), sy(py));
   ab.fillRoundRect(24, 8, 80, 30, 4, BLACK); ab.drawRoundRect(24, 8, 80, 30, 4, WHITE);
   bigNum(64, 16, slotPts, 2);
   if (mult > 1) { at(92, 28); pc('X'); pn(mult); }
-  if (stT > 100 || (stT > 30 && (ab.justPressed(A_BUTTON) || ab.justPressed(B_BUTTON)))) {
-    ab.invert(false); st = S_FINAL; stT = 0; newBest = score > best; if (newBest) { best = score; FX::saveGameState(best); }   // saved in this game's own block on the FX chip snd.tone(523, 100, 659, 100, 784, 250);
+  if (stT > 100 || (stT > 30 && ab.justPressed(B_BUTTON))) {
+    st = S_FINAL; stT = 0; newBest = score > best; if (newBest) { best = score; FX::saveGameState(best);   // saved in this game's own block on the FX chip
+      snd.tone(523, 100, 659, 100, 784, 250); }                                   // (and a fanfare for a new best)
   }
 }
 void finalScreen() {
-#ifdef SCORETEST
-  score = 987654; best = 987654;
-#endif
 #ifdef SCORETEST
   score = 987654; best = 987654;
 #endif                                          // the score, with where it came from
   FX::drawBitmap(2, 2, FX_DUCK, 0, dbmMasked);
   { static const char W0[] PROGMEM = "OUCH!"; static const char W1[] PROGMEM = "QUACK!"; static const char W2[] PROGMEM = "NICE!"; static const char W3[] PROGMEM = "LUCKY!";
     PGM_P w = score < 5000 ? W0 : score < 15000 ? W1 : score < 30000 ? W2 : W3; uint8_t n = plen(w);
-    ab.fillRoundRect(2, 52, n * 6 + 5, 11, 3, BLACK); ab.drawRoundRect(2, 52, n * 6 + 5, 11, 3, WHITE); at(5, 54); pp(w); tc_ = WHITE; }
+    ab.fillRoundRect(2, 51, n * 6 + 5, 11, 3, BLACK); ab.drawRoundRect(2, 51, n * 6 + 5, 11, 3, WHITE); at(5, 53); pp(w); tc_ = WHITE; }
   { static const char T[] PROGMEM = "SCORE"; at(72, 4); pp(T); }
   bigNum(87, 18, score, score > 999999 ? 1 : 2);   // big up to 999,999
-  if (newBest) { if (tick & 16) { static const char T[] PROGMEM = "NEW BEST!"; at(60, 40); pp(T); } }
+  if (newBest) { static const char T[] PROGMEM = "NEW BEST!"; at(60, 40); pp(T); }
   else { static const char T[] PROGMEM = "BEST "; at(54, 40); pp(T); pn(best); }
-  { static const char T[] PROGMEM = "[MENU AGAIN]"; at(52, 56); pp(T); }   // clear of Puck
+  { static const char T[] PROGMEM = "[MENU AGAIN]"; at(52, 55); pp(T); }   // clear of Puck
   if (stT > 40) {
-    if (ab.justPressed(RIGHT_BUTTON) || ab.justPressed(A_BUTTON) || ab.justPressed(B_BUTTON)) { score = 0; newDrop(); }
+    if (ab.justPressed(RIGHT_BUTTON) || ab.justPressed(B_BUTTON)) { score = 0; newDrop(); }
     if (ab.justPressed(LEFT_BUTTON)) { st = S_TITLE; tick = 0; }
   }
 }
 
 void setup() {
-  ab.boot(); ab.display(); FX::begin(FX_DATA_PAGE, FX_SAVE_PAGE); FX::readDataBytes(FX_SEGS, (uint8_t*)SEGS, sizeof(SEGS)); FX::readDataBytes(FX_DOTS, (uint8_t*)DOTS, sizeof(DOTS)); ab.flashlight(); ab.systemButtons(); ab.audio.begin(); ab.setFrameRate(60); ab.waitNoButtons();
+  ab.boot(); ab.display(); FX::begin(FX_DATA_PAGE, FX_SAVE_PAGE); FX::readDataBytes(FX_SEGS, (uint8_t*)SEGS, sizeof(SEGS)); FX::readDataBytes(FX_DOTS, (uint8_t*)DOTS, sizeof(DOTS)); FX::readDataBytes(FX_BUMPS, (uint8_t*)BUMPS, sizeof(BUMPS)); ab.flashlight(); ab.systemButtons(); ab.audio.begin(); ab.setFrameRate(60); ab.waitNoButtons();
   FX::loadGameState(best);                                    // (stays 0 if nothing was saved yet)
 }
 void loop() {

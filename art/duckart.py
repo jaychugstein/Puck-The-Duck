@@ -14,7 +14,7 @@ def text_mask(txt, size, w):
     return a
 def title(f=0):
     scr = np.zeros((64, 128), bool)
-    pw, ps = np.load('puck_frames.npy')[f]; scr[2:62, 4:52] |= pw
+    pw, ps = np.load('puck_frames.npy')[f]; scr[2:62, 2:56] |= pw[:, 2:]     # (moved over, so all of him shows, waving wing and all)
     def put(a, x, y):
         big = np.zeros((80, 140), bool); big[y + 8:y + 8 + a.shape[0], x:x + a.shape[1]] = a; m = big[8:72, :128]
         sh = np.zeros_like(m); sh[2:, 2:] = m[:-2, :-2]                                      # a dotted drop shadow, down-right
@@ -30,7 +30,7 @@ def title(f=0):
     for n, g in enumerate(BEST):
         for i, col in enumerate(g):
             for j in range(5):
-                if col >> j & 1: scr[50 + j, 67 + n * 4 + i] = True
+                if col >> j & 1: scr[48 + j, 67 + n * 4 + i] = True
     return scr
 def die(face, tilt=0, N=40):
     """a 3D die NxN: front face shows `face` (big, clean pips); tilt 0 = upright, 1..3 = tumbling poses"""
@@ -71,10 +71,10 @@ def sound_art():
     boxes.append(put(text_mask('ON', 12, 0), 38, 25, False)); boxes.append(put(text_mask('OFF', 12, 0), 38, 44, False))
     return scr, boxes
 if __name__ == '__main__':
-    t = title(); dk = tuple(np.load('puck.npy'))
+    t = title(); dk = tuple(np.load('puck.npy')); dks = tuple(np.load('puck_shut.npy')); wig = [tuple(f) for f in np.load('puck_wig.npy')]
     dies = [die(f) for f in range(1, 7)] + [die(f, tl) for f, tl in ((2, 1), (5, 2), (3, 3))]
     snd, sb = sound_art()
-    pickle.dump({'titles': [title(f) for f in range(3)], 'title': t, 'duck': dk, 'die': dies, 'sound': snd, 'soundboxes': sb}, open('duckart.pkl', 'wb'))
+    pickle.dump({'titles': [title(f) for f in range(4)], 'title': t, 'duck': dk, 'duck_shut': dks, 'duck_wig': wig, 'die': dies, 'sound': snd, 'soundboxes': sb}, open('duckart.pkl', 'wb'))
     def show(a, name, z=4):
         Image.fromarray((a * 255).astype(np.uint8)).resize((a.shape[1] * z, a.shape[0] * z), Image.NEAREST).save(name)
     show(snd, '/tmp/sound.png', 4); show(t, '/tmp/title.png'); show(dk[0], '/tmp/duck48.png', 6)
