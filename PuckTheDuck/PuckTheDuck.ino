@@ -315,7 +315,7 @@ void drawBoard() {
   if (onScreen(SLOT_Y + 12, 40)) {                             // the prize slots
     int16_t y = sy(SLOT_Y), yb = sy(BH - 1);
     for (uint8_t i = 1; i < 9; i++) { int16_t x = sx(1 + i * 14); ab.fillRect(x - 1, y, 3, yb - y, WHITE); peg(x, y); }
-    ab.fillRect(sx(1), yb, 256, 2, WHITE);
+    ab.fillRect(sx(1), yb, 255, 2, WHITE);              // the floor under the slots (255 wide: a width has to fit in one byte)
     for (uint8_t i = 0; i < 9; i++) { const char* l = SLOTL[i]; uint8_t n = strlen(l); int16_t cx = sx(8 + i * 14), x = cx - n * 3;
       if (x < -20 || x > 140) continue; bool hot = i == 4 && (tick & 16);
       if (hot) ab.fillRect(cx - 12, yb - 22, 25, 11, WHITE);
