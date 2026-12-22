@@ -12,9 +12,12 @@ By **Jay Chugstein** (jaychugstein) · MIT License · Made for the **Arduboy FX 
 ## Get it
 
 - **In your browser:** [play it now](https://jaychugstein.github.io/Puck-The-Duck/) (works on phones too)
-- **On your Arduboy FX or FX-C:** get the `.arduboy` file from [Releases](https://github.com/jaychugstein/Puck-The-Duck/releases/latest)
+- **On your Arduboy, the easy way:** [open this page and click once](https://jaychugstein.github.io/Arduboy-Collection/). It puts all 15 of my games on an FX or FX-C, this one included, and replaces what's on there now
+- **Just this game, on an Arduboy FX-C** (USB-C socket): [download PuckTheDuck-FX-C.arduboy](https://github.com/jaychugstein/Puck-The-Duck/raw/main/release/PuckTheDuck-FX-C.arduboy)
+- **Just this game, on an Arduboy FX** (micro USB socket): get PuckTheDuck.arduboy from [Releases](https://github.com/jaychugstein/Puck-The-Duck/releases/latest)
+- To put a download on, open the [Arduboy Web Flasher](https://bateske.github.io/ArduboyWebFlasher/) in Chrome or Edge and pick the file
 - **On your POOM:** [install it from this page](https://jaychugstein.github.io/POOM-Apps/#arduboy)
-- **All 15 of my games at once:** [The Jay Chugstein Collection](https://github.com/jaychugstein/Arduboy-Collection)
+- **All 15 of my games together:** [The Jay Chugstein Collection](https://github.com/jaychugstein/Arduboy-Collection)
 
 ![](images/screenshot1.png) ![](images/screenshot2.png)
 ![](images/screenshot3.png) ![](images/screenshot4.png)
@@ -51,8 +54,8 @@ Once Puck drops, it's all gravity and luck: sit back and watch him bounce.
 
 ## Install
 
-Load `release/PuckTheDuck.arduboy` with any FX-aware uploader or cart builder (for example the Arduboy Cart
-Builder, the Arduboy Web Flasher or the Arduboy-Python-Utilities). Or use the separate files:
+Load `release/PuckTheDuck.arduboy` (FX) or `release/PuckTheDuck-FX-C.arduboy` (FX-C) with any FX-aware uploader or cart builder (for example the Arduboy Cart
+Builder, the Arduboy Web Flasher or the Arduboy-Python-Utilities). Or use the separate files, which are for the FX:
 `release/PuckTheDuck.hex`, `release/PuckTheDuck-fxdata.bin` (the FX data) and `release/PuckTheDuck-fxsave.bin`
 (the game's own 4K save block, where the best score is kept, so it never touches other games' saves).
 
